@@ -2190,8 +2190,12 @@ bool MenuFunctions::isKeyPressed(char c)
   // PURE WARDRIVER: LoRa capture status - the on-device sibling of the
   // portal's LIVE chip. Rows are rebuilt on every open.
   void MenuFunctions::buildLoraMenu() {
-    loraMenu.list->clear();
-    delete loraMenu.list;
+    // Same lazy-list pattern as nodesMenu: guard the first open (see
+    // buildNodesMenu) so clear() never runs on a NULL list.
+    if (loraMenu.list != nullptr) {
+      loraMenu.list->clear();
+      delete loraMenu.list;
+    }
     loraMenu.list = new LinkedList<MenuNode>();
     loraMenu.name = "LoRa";
     loraMenu.selected = 0;
@@ -2228,8 +2232,13 @@ bool MenuFunctions::isKeyPressed(char c)
   // on every open so the counters are current; long rows scroll with the
   // existing menu marquee.
   void MenuFunctions::buildNodesMenu() {
-    nodesMenu.list->clear();
-    delete nodesMenu.list;
+    // List is created lazily (RunSetup does not pre-allocate it): clear
+    // only what exists, otherwise the first open dereferences NULL -
+    // LoadProhibited at EXCVADDR0, the tester's reboot on menu open.
+    if (nodesMenu.list != nullptr) {
+      nodesMenu.list->clear();
+      delete nodesMenu.list;
+    }
     nodesMenu.list = new LinkedList<MenuNode>();
     nodesMenu.name = "Nodes";
     nodesMenu.selected = 0;
