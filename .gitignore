@@ -1,0 +1,42 @@
+
+.pio/
+.venv/
+coverage.xml
+.vscode/arduino.json
+.vscode/c_cpp_properties.json
+.vscode/settings.json
+esp32_marauder/.vscode/settings.json
+__pycache__/
+*.pyc
+
+# PURE WARDRIVER: local build outputs
+build_*/
+build_output*/
+arduino-data/
+arduino-cli.yaml
+*.elf
+*.map
+
+V8_DisplayPinScanner/build/
+
+sketchbooks/*/libraries/
+sketchbooks/*/data/
+sketchbooks/*/build/
+build_cpadv/
+
+
+# PURE WARDRIVER: local test tools, they stay out of the repo
+V8_TouchScanner/
+V8_DisplayPinScanner/
+V8_I2CTouchScanner/
+V8_Restore/
+M5Shark_V8_TouchScanner*/
+display_probe/
+
+# arduino-cli bundle, downloaded by hand into tools/ (also its GPL text)
+tools/arduino-cli.exe
+tools/arduino-cli.zip
+tools/LICENSE.txt
+
+# Test binaries: local only, never commit (project-status rule)
+firmware/Cluster-Test/
