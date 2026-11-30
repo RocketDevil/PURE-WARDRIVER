@@ -1159,19 +1159,28 @@ void MenuFunctions::main(uint32_t currentTime)
     // Don't do this for touch screens
     #if !(defined(MARAUDER_V6) || defined(MARAUDER_V6_1) || defined(MARAUDER_CYD_MICRO) || defined(MARAUDER_CYD_GUITION) || defined(MARAUDER_CYD_2USB) || defined(MARAUDER_CYD_3_5_INCH))
       #if !defined(MARAUDER_M5STICKC) || defined(MARAUDER_M5STICKCP2)
-        #if (U_BTN >= 0 || defined(MARAUDER_CARDPUTER) || defined(MARAUDER_CARDPUTER_ADV))
+        #if (U_BTN >= 0 || defined(MARAUDER_CARDPUTER) || defined(MARAUDER_CARDPUTER_ADV) || defined(MARAUDER_WAVESHARE_C6_LCD))
           #if (U_BTN >= 0)
             const bool up_just_pressed = u_btn.justPressed() && !this->input_lock.locked;
             const bool up_is_pressed = u_btn.isPressedNow() && !this->input_lock.locked;
           #elif defined(MARAUDER_CARDPUTER) || defined(MARAUDER_CARDPUTER_ADV)
             const bool up_just_pressed = this->isKeyPressed(';') && !this->input_lock.locked;
             const bool up_is_pressed = up_just_pressed;
+          #elif defined(MARAUDER_WAVESHARE_C6_LCD)
+            // One-key board (Waveshare ESP32-C6-LCD-1.47): there is no up
+            // key - the single BOOT key lives in the D/select slot below and
+            // decodes to Next / Select. These flags only exist so the block
+            // compiles; they never fire.
+            const bool up_just_pressed = false;
+            const bool up_is_pressed = false;
           #endif
           // PURE WARDRIVER (T-Display key scheme): decode both keys once per
           // loop - every consumer below reads these events instead of the raw
           // press flags. Tester spec: short click = Next/Prev, double click or
-          //600 ms hold = Select (GPIO14) / Back (GPIO0).
-          #if defined(MARAUDER_TDISPLAY_S3_114) || defined(MARAUDER_TDISPLAY_S3_190) || defined(MARAUDER_TDISPLAY_S3_TOUCH)
+          //600 ms hold = Select (GPIO14) / Back (GPIO0). The one-key Waveshare
+          // C6-LCD reuses the SELECT slot: Tap = Next, double/hold = Select,
+          // Back via wrap to the first menu row.
+          #if defined(MARAUDER_TDISPLAY_S3_114) || defined(MARAUDER_TDISPLAY_S3_190) || defined(MARAUDER_TDISPLAY_S3_TOUCH) || defined(MARAUDER_WAVESHARE_C6_LCD)
             const int8_t key_boot_ev = keyGesture(currentTime, 0, up_is_pressed, false);
             const int8_t key_sel_ev = keyGesture(currentTime, 1,
                 c_btn.isPressedNow() && !this->input_lock.locked, true);
@@ -1257,18 +1266,19 @@ void MenuFunctions::main(uint32_t currentTime)
         #endif
       #endif
 
-      #if (D_BTN >= 0 || defined(MARAUDER_CARDPUTER) || defined(MARAUDER_CARDPUTER_ADV) || defined(MARAUDER_TDISPLAY_S3_114) || defined(MARAUDER_TDISPLAY_S3_190) || defined(MARAUDER_TDISPLAY_S3_TOUCH))
+      #if (D_BTN >= 0 || defined(MARAUDER_CARDPUTER) || defined(MARAUDER_CARDPUTER_ADV) || defined(MARAUDER_TDISPLAY_S3_114) || defined(MARAUDER_TDISPLAY_S3_190) || defined(MARAUDER_TDISPLAY_S3_TOUCH) || defined(MARAUDER_WAVESHARE_C6_LCD))
       #if (D_BTN >= 0)
       const bool down_just_pressed = d_btn.justPressed() && !this->input_lock.locked;
       const bool down_is_pressed = d_btn.isPressedNow() && !this->input_lock.locked;
       #elif defined(MARAUDER_CARDPUTER) || defined(MARAUDER_CARDPUTER_ADV)
       const bool down_just_pressed = this->isKeyPressed('.') && !this->input_lock.locked;
       const bool down_is_pressed = down_just_pressed;
-      #elif defined(MARAUDER_TDISPLAY_S3_114) || defined(MARAUDER_TDISPLAY_S3_190) || defined(MARAUDER_TDISPLAY_S3_TOUCH)
+      #elif defined(MARAUDER_TDISPLAY_S3_114) || defined(MARAUDER_TDISPLAY_S3_190) || defined(MARAUDER_TDISPLAY_S3_TOUCH) || defined(MARAUDER_WAVESHARE_C6_LCD)
       // Next = short click on SELECT (GPIO14), decoded together with the
       // other key in the U block above. It is a one-frame pulse, which the
       // repeat helper below turns into exactly one step (a hold is the
-      // Select gesture on this board, not a repeat).
+      // Select gesture on this board, not a repeat). The one-key Waveshare
+      // C6-LCD wires its BOOT key into the same slot (Tap = Next).
       const bool down_just_pressed = (key_sel_ev == DOWN_BUTTON);
       const bool down_is_pressed = down_just_pressed;
       #endif
@@ -1410,11 +1420,14 @@ void MenuFunctions::main(uint32_t currentTime)
       }
       #endif
 
-      #if defined(MARAUDER_TDISPLAY_S3_114) || defined(MARAUDER_TDISPLAY_S3_190) || defined(MARAUDER_TDISPLAY_S3_TOUCH)
+      #if defined(MARAUDER_TDISPLAY_S3_114) || defined(MARAUDER_TDISPLAY_S3_190) || defined(MARAUDER_TDISPLAY_S3_TOUCH) || defined(MARAUDER_WAVESHARE_C6_LCD)
         // PURE WARDRIVER key scheme (tester spec): SELECT short = Next (the
         // D block above), SELECT double click /600 ms hold = confirm, BOOT
         // double click /600 ms hold = Back into the parent menu. Both keys
         // are already resolved by keyGesture(), the raw press does nothing.
+        // One-key Waveshare C6-LCD: BOOT sits in the SELECT slot (Tap = Next,
+        // double/hold = confirm); key_boot_ev never fires because the board
+        // has no up key - Back is reached by wrapping to the first row.
         if (key_sel_ev == SELECT_BUTTON) {
           current_menu->list->get(current_menu->selected).callable();
         } else if (key_boot_ev == KEY_GESTURE_BACK) {
@@ -6881,7 +6894,14 @@ void MenuFunctions::displayHomeMenu() {
     display_obj.tft.drawCentreString("BRIGHTNESS", TFT_WIDTH/2, 30, 2);
 
     display_obj.tft.setTextColor(PW_GRAY, PW_BG);
-    #if defined(HAS_ILI9341) || defined(HAS_TOUCH)
+    #if defined(MARAUDER_WAVESHARE_C6_LCD)
+    // One-key board: the single BOOT key steps through the levels and
+    // wraps at the top, so it can reach the dim end without a second key.
+    display_obj.tft.drawCentreString("BOOT = NEXT LEVEL", TFT_WIDTH/2, 10, 1);
+    display_obj.tft.drawCentreString("WRAPS AT MAXIMUM", TFT_WIDTH/2, TFT_HEIGHT - 20, 1);
+    display_obj.tft.setTextColor(PW_RED, PW_BG);
+    display_obj.tft.drawCentreString("WAIT 3s = SAVE", TFT_WIDTH/2, TFT_HEIGHT/2 + 50, 1);
+    #elif defined(HAS_ILI9341) || defined(HAS_TOUCH)
     display_obj.tft.drawCentreString("TAP TOP = BRIGHTER", TFT_WIDTH/2, 10, 1);
     display_obj.tft.drawCentreString("TAP BOTTOM = DIMMER", TFT_WIDTH/2, TFT_HEIGHT - 20, 1);
     display_obj.tft.setTextColor(PW_RED, PW_BG);
@@ -6951,11 +6971,21 @@ void MenuFunctions::displayHomeMenu() {
       #if defined(HAS_BUTTONS) && (C_BTN >= 0)
         if (c_btn.justPressed()) {
           lastTouch = millis();
-          if (level < numLevels - 1) {
-            level++;
+          #if defined(MARAUDER_WAVESHARE_C6_LCD)
+            // One key only: wrap through the levels the panel allows
+            // (0..4 = up to 50%, the datasheet limit) so the single button
+            // also reaches the dim end. Two-key boards keep the clamp and
+            // dim with their second key.
+            level = (level + 1) % 5;
             BL_PREVIEW(levels[level]);
             drawBar();
-          }
+          #else
+            if (level < numLevels - 1) {
+              level++;
+              BL_PREVIEW(levels[level]);
+              drawBar();
+            }
+          #endif
           delay(150);
         }
       #endif

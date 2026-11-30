@@ -48,6 +48,7 @@
   //#define MARAUDER_M5_NANO_C6
   //#define DUAL_MINI_C5
   //#define MARAUDER_FREENOVE_4INCH
+  //#define MARAUDER_WAVESHARE_C6_LCD // Waveshare ESP32-C6-LCD-1.47 (one key, ST7789172x320, TF slot)
   //// END BOARD TARGETS
 
   // Allocated only while settings are loaded or updated. This accommodates
@@ -144,6 +145,8 @@
     #define HARDWARE_NAME "M5 Nano C6"
   #elif defined(MARAUDER_FREENOVE_4INCH)
     #define HARDWARE_NAME "Freenove S3 4.0"
+  #elif defined(MARAUDER_WAVESHARE_C6_LCD)
+    #define HARDWARE_NAME "Waveshare C6-LCD1.47"
   #else
     #define HARDWARE_NAME "ESP32"
   #endif
@@ -505,6 +508,26 @@
       #define CTP_SCL 17
       #define CTP_RST 21
     #endif
+  #endif
+
+  // Waveshare ESP32-C6-LCD-1.47: ESP32-C6 (RISC-V,4 MB flash) with a
+  // ST7789172x320 SPI panel, one BOOT key and an onboard TF slot.
+  #ifdef MARAUDER_WAVESHARE_C6_LCD
+    //#define FLIPPER_ZERO_HAT
+    //#define HAS_BATTERY
+    #define HAS_BT
+    #define HAS_NIMBLE_2 // main sketchbook ships NimBLE-Arduino 2.3.8
+    #define HAS_IDF_3    // core 3.x / IDF 5 public wifi API
+    #define HAS_DIRECT_UPLOAD // upload creds live in SPIFFS, works cardless
+    #define HAS_BUTTONS
+    //#define HAS_NEOPIXEL_LED // RGB on GPIO8 - left out of the first port
+    //#define HAS_PWR_MGMT
+    #define HAS_SCREEN
+    #define HAS_FULL_SCREEN // additive menu path, same as the T-Displays
+    #define HAS_SD
+    #define USE_SD // onboard TF slot (CS4, shares the panel SPI bus)
+    //#define HAS_TEMP_SENSOR
+    #define HAS_GPS // no module on board - placeholder pads (see GPS STUFF)
   #endif
 
   #ifdef MARAUDER_FLIPPER
@@ -1130,6 +1153,29 @@
       #define D_PULL true
     #endif
 
+    #ifdef MARAUDER_WAVESHARE_C6_LCD
+      // One key only: BOOT (GPIO9) sits in the SELECT slot - Tap = Next
+      // (the list wraps), double click / hold = Select; Back is the first
+      // row. There is no up/down/left/right key on this board.
+      #define L_BTN -1
+      #define C_BTN 9
+      #define U_BTN -1
+      #define R_BTN -1
+      #define D_BTN -1
+
+      //#define HAS_L
+      //#define HAS_R
+      //#define HAS_U
+      //#define HAS_D
+      #define HAS_C
+
+      #define L_PULL true
+      #define C_PULL true // GPIO9 has an internal pull-up
+      #define U_PULL true
+      #define R_PULL true
+      #define D_PULL true
+    #endif
+
   #endif
   //// END BUTTON DEFINITIONS
 
@@ -1435,6 +1481,69 @@
 
       #ifndef TFT_WIDTH
         #define TFT_WIDTH 170
+      #endif
+
+      #ifndef TFT_HEIGHT
+        #define TFT_HEIGHT 320
+      #endif
+
+      #define GRAPH_VERT_LIM TFT_HEIGHT/2 - 1
+
+      #define EXT_BUTTON_WIDTH 0
+
+      #define SCREEN_BUFFER
+
+      #define MAX_SCREEN_BUFFER 12
+
+      #define SCREEN_ORIENTATION 0
+
+      #define CHAR_WIDTH 6
+      #define SCREEN_WIDTH TFT_WIDTH
+      #define SCREEN_HEIGHT TFT_HEIGHT
+      #define HEIGHT_1 TFT_WIDTH
+      #define WIDTH_1 TFT_HEIGHT
+      #define STANDARD_FONT_CHAR_LIMIT (TFT_WIDTH/6) // number of characters on a single line with normal font
+      #define TEXT_HEIGHT (TFT_HEIGHT/10) // Height of text to be printed and scrolled
+      #define BOT_FIXED_AREA 0 // Number of lines in bottom fixed area (lines counted from bottom of screen)
+      #define TOP_FIXED_AREA 48 // Number of lines in top fixed area (lines counted from top of screen)
+      #define YMAX TFT_HEIGHT // Bottom of screen area
+      #define minimum(a,b)     (((a) < (b)) ? (a) : (b))
+      #define MENU_FONT &FreeMono9pt7b // Winner
+      #define BUTTON_SCREEN_LIMIT 6
+      #define BUTTON_ARRAY_LEN BUTTON_SCREEN_LIMIT
+      #define STATUS_BAR_WIDTH (TFT_HEIGHT/16)
+      #define LVGL_TICK_PERIOD 6
+
+      #define FRAME_X 100
+      #define FRAME_Y 64
+      #define FRAME_W 120
+      #define FRAME_H 50
+
+      // Red zone size
+      #define REDBUTTON_X FRAME_X
+      #define REDBUTTON_Y FRAME_Y
+      #define REDBUTTON_W (FRAME_W/2)
+      #define REDBUTTON_H FRAME_H
+
+      // Green zone size
+      #define GREENBUTTON_X (REDBUTTON_X + REDBUTTON_W)
+      #define GREENBUTTON_Y FRAME_Y
+      #define GREENBUTTON_W (FRAME_W/2)
+      #define GREENBUTTON_H FRAME_H
+
+      #define STATUSBAR_COLOR PW_PANEL
+    #endif
+
+    #ifdef MARAUDER_WAVESHARE_C6_LCD
+      // Waveshare ESP32-C6-LCD-1.47: ST7789172x320 SPI panel (portrait).
+      // Panel pins live in User_Setup_waveshare_c6.h (dispatcher).
+      #define CHAN_PER_PAGE 7
+
+      #define SCREEN_CHAR_WIDTH 28
+      #define BANNER_TEXT_SIZE 1
+
+      #ifndef TFT_WIDTH
+        #define TFT_WIDTH 172
       #endif
 
       #ifndef TFT_HEIGHT
@@ -2658,9 +2767,9 @@
     //#define BUTTON_ARRAY_LEN 5
   #endif
 
-  #if defined(MARAUDER_TDISPLAY_S3_114) || defined(MARAUDER_TDISPLAY_S3_190)
-    // Two-key boards: the menu list is drawn as rows (BOOT = next,
-    // SELECT = confirm), so the geometry follows the panel width.
+  #if defined(MARAUDER_TDISPLAY_S3_114) || defined(MARAUDER_TDISPLAY_S3_190) || defined(MARAUDER_WAVESHARE_C6_LCD)
+    // Key boards without touch: the menu list is drawn as rows (short
+    // click = next, double/hold = confirm), geometry follows panel width.
     #define BANNER_TIME 100
 
     #define COMMAND_PREFIX "!"
@@ -3017,6 +3126,10 @@
 
   //// SD DEFINITIONS
   #if defined(USE_SD)
+
+    #ifdef MARAUDER_WAVESHARE_C6_LCD
+      #define SD_CS 4 // onboard TF slot, shares the panel SPI bus
+    #endif
 
     #ifdef MARAUDER_V4
       #define SD_CS 12
@@ -3411,6 +3524,10 @@
       #define GPS_SERIAL_INDEX 2
       #define GPS_TX 18 // placeholder pads - free on both T-Display revisions
       #define GPS_RX 21
+    #elif defined(MARAUDER_WAVESHARE_C6_LCD)
+      #define GPS_SERIAL_INDEX 2
+      #define GPS_TX 20 // placeholder pads - not used by LCD/SD/BOOT/RGB
+      #define GPS_RX 3
     #elif defined(XIAO_ESP32_S3)
       #define GPS_SERIAL_INDEX 2
       #define GPS_TX 1 // placeholder on D0/D1 - wire a GPS here later

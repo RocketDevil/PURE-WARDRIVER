@@ -323,6 +323,7 @@ UUID and the name it expects. The rotation stops while a phone is linked.
 | **LilyGO T-Display S31.14"** | ESP32-S3, ST7789135x240,2 keys | builds, not field-tested | [Pure-Wardrive-T-Display-S3-114.bin](https://codeberg.org/RocketDevil/PURE-WARDRIVER/raw/branch/main/firmware/Pure-Wardrive-T-Display-S3-114.bin) |
 | **LilyGO T-Display S31.9"** | ESP32-S3, ST7789170x320,2 keys | builds, not field-tested | [Pure-Wardrive-T-Display-S3.bin](https://codeberg.org/RocketDevil/PURE-WARDRIVER/raw/branch/main/firmware/Pure-Wardrive-T-Display-S3.bin) |
 | **LilyGO T-Display S3-Touch** | ESP32-S3, ST7789170x320,2 keys + capacitive touch (CST816S) | builds, not field-tested | [Pure-Wardrive-T-Display-S3-Touch.bin](https://codeberg.org/RocketDevil/PURE-WARDRIVER/raw/branch/main/firmware/Pure-Wardrive-T-Display-S3-Touch.bin) |
+| **Waveshare ESP32-C6-LCD-1.47** | ESP32-C6, ST7789172x320,1 key + TF slot | builds, not field-tested | [Pure-Wardrive-Waveshare-C6-LCD.bin](https://codeberg.org/RocketDevil/PURE-WARDRIVER/raw/branch/main/firmware/Pure-Wardrive-Waveshare-C6-LCD.bin) |
 | **M5 Cardputer Zero** | Linux AArch64, stock APPLaunch | app, not firmware – testing | [Wardrive-test-package.zip](https://codeberg.org/RocketDevil/PURE-WARDRIVER/raw/branch/main/firmware/Wardrive-test-package.zip) |
 
 4 MB ESP32 boards take `Pure-Wardrive-V8-4MB.bin` instead (same firmware,
@@ -432,6 +433,8 @@ the panel setup from the board define. The dispatcher lives in
   #include <User_Setup_tdisplay_s3_190.h>
 #elif defined(MARAUDER_TDISPLAY_S3_114)
   #include <User_Setup_tdisplay_s3_114.h>
+#elif defined(MARAUDER_WAVESHARE_C6_LCD)
+  #include <User_Setup_waveshare_c6.h>
 #else
   #include <User_Setup_marauder_v8.h>
 #endif
@@ -488,6 +491,28 @@ double-click gesture.
 
 Flash once and look at the panel: if it stays dark you have the other
 revision - build the other target.
+
+### Waveshare ESP32-C6-LCD-1.47 (one key)
+
+One key only (BOOT on GPIO9), no touch, onboard TF slot on the shared SPI
+bus (MISO5 / CS4). The single key sits in the SELECT slot: a short click
+is Next (the menu wraps, so Back is the first row), a double click or
+600 ms hold is Select - the same decoded gestures as the T-Display
+SELECT key. The backlight defaults to 50% (the Waveshare datasheet warns
+against full brightness) and the brightness screen wraps through the
+allowed levels instead of clamping.
+
+```powershell
+.\tools\arduino-cli.exe compile --config-file arduino-cli.yaml `
+  --fqbn "esp32:esp32:esp32c6:FlashSize=4M,PartitionScheme=no_ota" `
+  --build-property "compiler.cpp.extra_flags=-DMARAUDER_WAVESHARE_C6_LCD" `
+  --warnings none ./esp32_marauder --output-dir ./build_waveshare_c6
+```
+
+Flash with `esptool --chip esp32c6` (merged image:
+`Pure-Wardrive-Waveshare-C6-LCD.bin`). After flashing, check the panel:
+the dashboard must come up on the 172x320 ST7789 - if it stays dark,
+re-check the SPI pins against the Waveshare schematic.
 
 </details>
 

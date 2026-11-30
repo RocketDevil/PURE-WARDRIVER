@@ -135,7 +135,14 @@ uint32_t currentTime  = 0;
   #define BL_RESOLUTION 8
   const uint8_t BL_LEVELS[] = {26, 51, 77, 102, 128, 153, 179, 204, 230, 255};
   const uint8_t BL_NUM_LEVELS = 10;
-  uint8_t bl_level_idx = 9; // default full brightness
+  // The Waveshare datasheet asks for <=50% backlight to keep the panel
+  // cool (level 4 = 128/255); every other board keeps full brightness.
+  #if defined(MARAUDER_WAVESHARE_C6_LCD)
+    #define BL_DEFAULT_IDX 4
+  #else
+    #define BL_DEFAULT_IDX 9
+  #endif
+  uint8_t bl_level_idx = BL_DEFAULT_IDX; // default brightness
   Preferences bl_prefs;
 #endif
 
@@ -157,8 +164,8 @@ uint32_t currentTime  = 0;
     #ifdef HAS_SCREEN
       BL_SETUP();
       bl_prefs.begin("backlight", false);
-      bl_level_idx = bl_prefs.getUChar("level", 9);
-      if (bl_level_idx >= BL_NUM_LEVELS) bl_level_idx = 9;
+      bl_level_idx = bl_prefs.getUChar("level", BL_DEFAULT_IDX);
+      if (bl_level_idx >= BL_NUM_LEVELS) bl_level_idx = BL_DEFAULT_IDX;
       BL_SET(BL_LEVELS[bl_level_idx]);
     #endif
   }
