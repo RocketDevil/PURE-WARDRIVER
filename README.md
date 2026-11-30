@@ -591,6 +591,7 @@ sudo rm -f /usr/share/APPLaunch/bin/Wardrive \
 | --- | --- |
 | `Enter` | Link to the selected board / unlink the linked one |
 | `Up` / `Down` | Move through the board list |
+| `s` | Open the SCAN screen: arrows pick the target, Enter sends its command, ESC returns to the dashboard |
 | `u` | Upload the recorded CSV to every configured target |
 | `ESC` | Back to the launcher |
 
