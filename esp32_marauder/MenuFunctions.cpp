@@ -828,6 +828,19 @@ void MenuFunctions::main(uint32_t currentTime)
     extern void backlightOn();
     extern void backlightOff();
     bool ui_activity = pressed || lock_activity;
+    // Button boards have no touch: their keys must count as activity,
+    // otherwise the screen dims once and never wakes again (tester R2-6).
+    // Only boards WITHOUT touch need this - on touch boards `pressed`
+    // already covers it. Edge flag is read here before the menu code
+    // consumes it later in this same pass.
+    #if defined(HAS_BUTTONS) && !defined(HAS_ILI9341) && !defined(HAS_TOUCH)
+      #if U_BTN >= 0
+        if (u_btn.justPressed()) ui_activity = true;
+      #endif
+      #if C_BTN >= 0
+        if (c_btn.justPressed()) ui_activity = true;
+      #endif
+    #endif
     #if defined(MARAUDER_CARDPUTER) || defined(MARAUDER_CARDPUTER_ADV)
       // PURE WARDRIVER input lock: random typing must not keep the screen
       // alive while locked - only the select key of the unlock combo does.
@@ -841,7 +854,8 @@ void MenuFunctions::main(uint32_t currentTime)
         this->screen_dimmed = false;
         backlightOn();
       }
-    } else if (!this->screen_dimmed && (currentTime - this->last_ui_activity_ms >= 60000)) {
+    } else if (!this->screen_dimmed && this->dim_timeout_ms > 0 &&
+               (currentTime - this->last_ui_activity_ms >= this->dim_timeout_ms)) {
       this->screen_dimmed = true;
       backlightOff();
     }
@@ -4908,6 +4922,48 @@ void MenuFunctions::RunSetup()
                    false);
   }
 
+  // PURE WARDRIVER (tester R2-7): auto-dim timeout for the screensaver.
+  // One click = next value (OFF,30,60,120,300 s); OFF never dims.
+  // Stored as a String setting, cached in dim_timeout_ms so the dim check
+  // in main() stays a plain integer compare.
+  {
+    static const char* const kVals[] = {"off", "30", "60", "120", "300"};
+    String cur = settings_obj.loadSetting<String>("Screensaver");
+    if (cur.length() == 0) cur = "60";          // absent = historical default
+    int vi = 0;
+    for (int i = 0; i < 5; i++) if (cur == kVals[i]) vi = i;
+    this->dim_timeout_ms = (vi == 0) ? 0 : (uint32_t)atoi(kVals[vi]) * 1000UL;
+    const int entry = settingsMenu.list->size();
+    String lab = String("Screensaver: ") +
+                 (vi == 0 ? String("OFF") : String(kVals[vi]) + "s");
+    this->addNodes(&settingsMenu, lab.c_str(), TFTLIGHTGREY, SETTINGS,
+                   [this, entry]() {
+                     // Re-read on every click: the captured index would
+                     // only ever toggle between the first two values.
+                     String cur = settings_obj.loadSetting<String>(
+                         "Screensaver");
+                     if (cur.length() == 0) cur = "60";
+                     int vi = 0;
+                     for (int i = 0; i < 5; i++) if (cur == kVals[i]) vi = i;
+                     const int next = (vi + 1) % 5;
+                     // The settings API defines only saveSetting<bool>:
+                     // T is the SUCCESS return type, the value type picks
+                     // the overload. saveSetting<String> would be declared
+                     // but never defined and fail to link.
+                     settings_obj.saveSetting<bool>(
+                         "Screensaver", String(kVals[next]));
+                     this->dim_timeout_ms =
+                         (next == 0) ? 0 : (uint32_t)atoi(kVals[next]) * 1000UL;
+                     MenuNode n = settingsMenu.list->get(entry);
+                     n.name = String("Screensaver: ") +
+                              (next == 0 ? String("OFF")
+                                         : String(kVals[next]) + "s");
+                     settingsMenu.list->set(entry, n);
+                     this->changeMenu(&settingsMenu, true);
+                   },
+                   false);
+  }
+
   // PURE WARDRIVER (tester D2): one click = one turn - flips the panel
   // by180 degrees so the device can be used exactly upside down.
   // Persisted (/screen_flip.txt), applied immediately.
@@ -6432,12 +6488,18 @@ void MenuFunctions::displayHomeMenu() {
 
     // GPS / state / SD box — expert rows (time/dist/coords) while scanning.
     const bool expert = (wifi_scan_obj.currentScanMode == WIFI_SCAN_WAR_DRIVE);
-    const uint16_t box_y = compact ? 64 : (expert ? 88 : 128);
+    // The pills sit at detail_y..detail_y+16 (80..96 on the full screens);
+    // the expert box used to start at88 and was painted OVER their lower
+    // half on the1.9" during a drive (tester R2-4). Start it at the pill
+    // edge instead - every row inside is positioned relative to box_y, so
+    // only the box moves, not its content.
+    const uint16_t box_y = compact ? 64 : (expert ? 96 : 128);
     uint16_t box_h = compact ? (expert ? 70 : 44) : (expert ? 92 : 54);
     // On the narrow two-key panels everything below the box belongs to the
     // button stack (T-Display sheet). The coordinate line wraps to two rows
     // there, which is what the expert box has to make room for - idle44,
-    // expert94 (ends at y=172 resp. y=182).
+    // expert94 (170x320: ends at y=172 resp. y=190; the buttons start at
+    // y=272, the key legend fits as long as the bottom is <=256).
     if (narrow && !compact)
       box_h = expert ? 94 : 44;
     display_obj.tft.fillRoundRect(8, box_y, SCREEN_WIDTH - 16, box_h, 4, PW_PANEL);
@@ -6800,10 +6862,18 @@ void MenuFunctions::displayHomeMenu() {
     display_obj.tft.drawCentreString("BRIGHTNESS", TFT_WIDTH/2, 30, 2);
 
     display_obj.tft.setTextColor(PW_GRAY, PW_BG);
+    #if defined(HAS_ILI9341) || defined(HAS_TOUCH)
     display_obj.tft.drawCentreString("TAP TOP = BRIGHTER", TFT_WIDTH/2, 10, 1);
     display_obj.tft.drawCentreString("TAP BOTTOM = DIMMER", TFT_WIDTH/2, TFT_HEIGHT - 20, 1);
     display_obj.tft.setTextColor(PW_RED, PW_BG);
     display_obj.tft.drawCentreString("TAP MIDDLE or WAIT 3s = SAVE", TFT_WIDTH/2, TFT_HEIGHT/2 + 50, 1);
+    #else
+    // Button boards (tester R2-1): no touch here - name the two keys.
+    display_obj.tft.drawCentreString("SELECT = BRIGHTER", TFT_WIDTH/2, 10, 1);
+    display_obj.tft.drawCentreString("BOOT = DIMMER", TFT_WIDTH/2, TFT_HEIGHT - 20, 1);
+    display_obj.tft.setTextColor(PW_RED, PW_BG);
+    display_obj.tft.drawCentreString("WAIT 3s = SAVE", TFT_WIDTH/2, TFT_HEIGHT/2 + 50, 1);
+    #endif
 
     auto drawBar = [&]() {
       uint16_t barX = 30, barY = TFT_HEIGHT/2 - 25, barW = TFT_WIDTH - 60, barH = 30;
@@ -6854,6 +6924,34 @@ void MenuFunctions::displayHomeMenu() {
         }
         delay(150);
       }
+
+      // Button boards (tester R2-1): SELECT = brighter, BOOT = dimmer,
+      // same3s auto-save as the touch flow. The modal blocks main(), so
+      // the edge flags cannot be consumed anywhere else meanwhile.
+      // HAS_BUTTONS guards the extern Switches declarations (MenuFunctions.h).
+      #if defined(HAS_BUTTONS) && (C_BTN >= 0)
+        if (c_btn.justPressed()) {
+          lastTouch = millis();
+          if (level < numLevels - 1) {
+            level++;
+            BL_PREVIEW(levels[level]);
+            drawBar();
+          }
+          delay(150);
+        }
+      #endif
+      #if defined(HAS_BUTTONS) && (U_BTN >= 0)
+        if (u_btn.justPressed()) {
+          lastTouch = millis();
+          if (level > 0) {
+            level--;
+            BL_PREVIEW(levels[level]);
+            drawBar();
+          }
+          delay(150);
+        }
+      #endif
+
       delay(30);
     }
 

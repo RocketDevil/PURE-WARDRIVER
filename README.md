@@ -121,6 +121,16 @@ by a reboot.
 
 </details>
 <details>
+<summary><b>Screensaver</b></summary>
+
+After60 s without input the backlight dims - capture and logging keep
+running, only the screen goes dark; any touch or key wakes it again
+(button boards count their keys too). `MENU > Settings > Screensaver`
+picks the timeout: OFF /30 /60 /120 /300 seconds, one click per step,
+OFF means the screen never dims. Default is60 s.
+
+</details>
+<details>
 <summary><b>Boot hotspot</b></summary>
 
 Unless switched off under `MENU > Settings > Boot hotspot`, the board opens

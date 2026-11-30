@@ -361,6 +361,10 @@ class MenuFunctions
     // PURE WARDRIVER: auto-dim state (backlight only, logging continues).
     uint32_t last_ui_activity_ms = 0;
     bool screen_dimmed = false;
+    // PURE WARDRIVER (tester R2-7): auto-dim timeout in ms;0 = screensaver
+    // off. Loaded from the "Screensaver" setting when the settings menu is
+    // built, so the dim check stays a plain integer compare.
+    uint32_t dim_timeout_ms = 60000;
 };
 
 
