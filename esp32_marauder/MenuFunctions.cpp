@@ -5056,6 +5056,16 @@ void MenuFunctions::RunSetup()
   this->changeMenu(&mainMenu, true);
 
   this->initTime = millis();
+
+#ifdef QEMU_DIAG
+  // Emulation cannot inject button presses: open the Nodes menu a few
+  // seconds after boot so the tester's crash scenario (reboot when the
+  // Nodes menu opens) runs by itself under QEMU and lands on the serial
+  // console with a full panic dump.
+  delay(5000);
+  Serial.println("[QEMU_DIAG] auto-opening the Nodes menu...");
+  this->buildNodesMenu();
+#endif
 }
 
 String MenuFunctions::geofenceTextInput(const char* title) {

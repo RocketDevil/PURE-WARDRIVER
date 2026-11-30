@@ -767,6 +767,17 @@
   #endif
   //// END BOARD FEATURES
 
+  // QEMU diagnostic builds (QEMU_DIAG): the emulated ESP32-S3 has no
+  // Bluetooth radio - the controller's RF init (r_rw_rf_init) faults on
+  // the unmodelled registers and panics the boot in a loop (verified
+  // with addr2line under qemu-esp9.2.2). Diagnostic builds drop BT so
+  // the rest of the firmware can be exercised under emulation; shipping
+  // builds never define QEMU_DIAG.
+  #ifdef QEMU_DIAG
+    #undef HAS_BT
+    #undef HAS_NIMBLE_2
+  #endif
+
   //// POWER MANAGEMENT
   #ifdef HAS_PWR_MGMT
     #if defined(HAS_AXP192)

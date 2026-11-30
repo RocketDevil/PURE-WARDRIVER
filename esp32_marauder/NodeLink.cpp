@@ -25,6 +25,14 @@ NodeLink node_link;
 
 void NodeLink::poll(uint32_t now_ms)
 {
+#ifdef QEMU_DIAG
+    // No radio under emulation: WiFi.mode() fails, the lwIP tcpip task
+    // never starts, and udp.begin() would assert on its mailbox (seen in
+    // qemu-esp9.2.2 as xQueueSemaphoreTake in NetworkUDP::begin). The
+    // Nodes menu still opens - it just shows no neighbours.
+    (void)now_ms;
+    return;
+#else
     // Lazy bind: the STA comes up after boot (and might never come up if
     // no upload WiFi is configured), so keep retrying once a second.
     if (!bound_) {
@@ -96,6 +104,7 @@ void NodeLink::poll(uint32_t now_ms)
     stats_[slot].session_s = s;
     stats_[slot].last_seen_ms = now_ms;
     stats_[slot].valid = true;
+#endif
 }
 
 void NodeLink::send(uint32_t now_ms)

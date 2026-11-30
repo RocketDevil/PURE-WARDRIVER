@@ -1037,6 +1037,7 @@ void WardriveNode::biscStatusUpdate() {
 // so the only rules are: one line always ends inside one notification, and
 // the queue absorbs bursts (DATA: lines during a scan come in waves).
 void WardriveNode::sendBiscLine(const String& text) {
+#ifdef HAS_BT
   if (!_connected || !_biscSubscribed || s_pBiscRsp == nullptr) return;
   if (_bOutboxHead > 0) {
     _bOutbox = _bOutbox.substring(_bOutboxHead);
@@ -1047,6 +1048,7 @@ void WardriveNode::sendBiscLine(const String& text) {
   if (_bOutbox.length() > WD_OUTBOX_MAX)
     _bOutbox = _bOutbox.substring(_bOutbox.length() - WD_OUTBOX_MAX);
   flushBiscOutbox();
+#endif
 }
 
 void WardriveNode::flushBiscOutbox() {
