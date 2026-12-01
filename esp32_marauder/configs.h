@@ -3522,7 +3522,7 @@
       #define GPS_RX 5
     #elif defined(MARAUDER_TDISPLAY_S3_114) || defined(MARAUDER_TDISPLAY_S3_190)
       #define GPS_SERIAL_INDEX 2
-      #define GPS_TX 18 // placeholder pads - free on both T-Display revisions
+      #define GPS_TX 16 // placeholder pads - free on both revisions (echo_name's module TX lands here)
       #define GPS_RX 21
     #elif defined(MARAUDER_WAVESHARE_C6_LCD)
       #define GPS_SERIAL_INDEX 2

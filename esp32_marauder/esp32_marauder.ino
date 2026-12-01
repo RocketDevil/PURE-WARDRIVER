@@ -354,7 +354,7 @@ void setup()
   #ifdef HAS_SCREEN
     // PURE WARDRIVER (D2): read the persisted180-degree flip before the
     // first setRotation() inside Display::RunSetup().
-    g_screen_flip = loadScreenFlipPref();
+    g_screen_mode = loadScreenModePref();
     display_obj.RunSetup();
     display_obj.tft.setTextColor(TFT_WHITE, TFT_BLACK);
   #endif

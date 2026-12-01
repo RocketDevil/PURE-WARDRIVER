@@ -4986,21 +4986,30 @@ void MenuFunctions::RunSetup()
                    false);
   }
 
-  // PURE WARDRIVER (tester D2): one click = one turn - flips the panel
-  // by180 degrees so the device can be used exactly upside down.
-  // Persisted (/screen_flip.txt), applied immediately.
+  // PURE WARDRIVER (tester D2, echo_name): one click = one turn - cycles
+  // normal -> flipped180 -> side90 -> normal. Side turns ONLY the wardrive
+  // dashboard; every other screen stays portrait. Persisted
+  // (/screen_flip.txt), applied immediately.
   {
     const int idx = settingsMenu.list->size();
+    auto modeName = []() -> String {
+      switch (g_screen_mode) {
+        case SCREEN_MODE_FLIP: return "Screen rotation: flipped";
+        case SCREEN_MODE_SIDE: return "Screen rotation: side90";
+        default:               return "Screen rotation: normal";
+      }
+    };
+    const String lab = modeName();
     this->addNodes(&settingsMenu,
-                   g_screen_flip ? "Screen rotation: flipped"
-                                 : "Screen rotation: normal",
+                   lab.c_str(),
                    TFTLIGHTGREY, SETTINGS,
-                   [this, idx]() {
-                     g_screen_flip = !g_screen_flip;
-                     saveScreenFlipPref(g_screen_flip);
+                   [this, idx, modeName]() {
+                     g_screen_mode =
+                         (ScreenMode)(((uint8_t)g_screen_mode + 1) % 3);
+                     saveScreenModePref(g_screen_mode);
+                     const String next = modeName();
                      MenuNode n = settingsMenu.list->get(idx);
-                     n.name = g_screen_flip ? String("Screen rotation: flipped")
-                                            : String("Screen rotation: normal");
+                     n.name = next;
                      settingsMenu.list->set(idx, n);
                      display_obj.tft.setRotation(pwRotation());
                      #ifdef HAS_CYD_TOUCH
@@ -6239,6 +6248,9 @@ void MenuFunctions::buildButtons(Menu *menu, int starting_index, const char* but
 
 void MenuFunctions::displayCurrentMenu(int start_index)
 {
+  // Side mode leaves the wardrive dashboard in landscape - every menu
+  // draws portrait again (a no-op on boards that never leave it).
+  display_obj.tft.setRotation(pwRotation());
   //Serial.println(F("Displaying current menu..."));
   marquee_menu = nullptr;
   marquee_selected = 0xFFFF;
@@ -6382,7 +6394,11 @@ void MenuFunctions::unlockFeedback(uint32_t now_ms) {
 
 void MenuFunctions::drawHomeBattery() {
   #ifdef HAS_SCREEN
-    const bool compact = (SCREEN_HEIGHT < 200);
+    // Runtime dimensions: the home path can be in side mode, where the
+    // rotation has already swapped width and height.
+    const uint16_t scr_w = display_obj.tft.width();
+    const uint16_t scr_h = display_obj.tft.height();
+    const bool compact = (scr_h < 200);
     const uint16_t status_y = compact ? 1 : 4;
     #ifdef HAS_BATTERY
       int8_t lvl = battery_obj.getBatteryLevel();
@@ -6392,10 +6408,10 @@ void MenuFunctions::drawHomeBattery() {
       // only run on external power, which counts as full (tester list).
       String batt = "BAT100%";
     #endif
-    const int batt_x = SCREEN_WIDTH - 4 - batt.length() * 6;
+    const int batt_x = scr_w - 4 - batt.length() * 6;
     // 9 px = one font-1 line - stays clear of the cyan separator
     // (line_y = 11 compact / 16 otherwise).
-    display_obj.tft.fillRect(batt_x, status_y, SCREEN_WIDTH - batt_x, 9, PW_BG);
+    display_obj.tft.fillRect(batt_x, status_y, scr_w - batt_x, 9, PW_BG);
     display_obj.tft.setTextSize(1);
     display_obj.tft.setTextColor(TFT_WHITE);
     display_obj.tft.drawString(batt, batt_x, status_y, 1);
@@ -6410,6 +6426,13 @@ void MenuFunctions::drawHomeBattery() {
 
 void MenuFunctions::displayHomeMenu() {
   #ifdef HAS_SCREEN
+    // Side mode (echo_name): the dashboard turns a quarter turn while
+    // every other screen stays portrait - set it FIRST so width/height
+    // below follow the rotation (the compact layout family then carries
+    // the landscape view, as built for the CP-ADV panel).
+    display_obj.tft.setRotation(pwHomeRotation());
+    const uint16_t scr_w = display_obj.tft.width();
+    const uint16_t scr_h = display_obj.tft.height();
     // Keep the SCAN/STOP label in sync with the wardrive state.
     // Armed stop shows SURE? until the 5s window expires.
     if (current_menu->list != nullptr && current_menu->list->size() > 0) {
@@ -6437,14 +6460,14 @@ void MenuFunctions::displayHomeMenu() {
     // layout - everything below y=135 was cut off there. Narrow portrait
     // panels (T-Display: 135/170 wide) keep the tall layout but lose the
     // CLUSTER text and shorten the counter pills.
-    const bool compact = (SCREEN_HEIGHT < 200);
-    const bool narrow = (SCREEN_WIDTH < 200);
+    const bool compact = (scr_h < 200);
+    const bool narrow = (scr_w < 200);
     #ifdef HAS_TOUCH
       // Touch home buttons: one row of three columns along the bottom
       // (mockup). The tester list reserves the space above it, so the two
       // blocks can never collide.
       const uint16_t home_btn_h = 34;
-      const uint16_t home_btn_y = SCREEN_HEIGHT - 8 - home_btn_h;
+      const uint16_t home_btn_y = scr_h - 8 - home_btn_h;
     #endif
     const uint16_t status_y = compact ? 1 : 4;
     const uint16_t line_y = compact ? 11 : 16;
@@ -6478,16 +6501,16 @@ void MenuFunctions::displayHomeMenu() {
     drawHomeBattery();
     // PURE WARDRIVER: the live channel lives in the expert box (TIME / CH /
     // DIST / RATE), not up here — the top row stays WARDRIVE / CLUSTER / BAT.
-    display_obj.tft.drawFastHLine(0, line_y, SCREEN_WIDTH, PW_EMERALD);
+    display_obj.tft.drawFastHLine(0, line_y, scr_w, PW_EMERALD);
 
     // Scan results: big total on top, WIFI/BLE/FLOCK as colored pills below
     // (Zero design). Narrow panels use short labels so all three fit.
     display_obj.tft.setTextSize(1);
     display_obj.tft.setTextColor(PW_GRAY);
-    display_obj.tft.drawCentreString("APs CAPTURED", SCREEN_WIDTH / 2, label_y, 1);
+    display_obj.tft.drawCentreString("APs CAPTURED", scr_w / 2, label_y, 1);
     display_obj.tft.setTextSize(num_size);
     display_obj.tft.setTextColor(PW_WHITE);
-    display_obj.tft.drawCentreString(String(wifi_scan_obj.beacon_frames + wifi_scan_obj.bt_frames), SCREEN_WIDTH / 2, num_y, 1);
+    display_obj.tft.drawCentreString(String(wifi_scan_obj.beacon_frames + wifi_scan_obj.bt_frames), scr_w / 2, num_y, 1);
     display_obj.tft.setTextSize(1);
     {
       char p1[24], p2[24], p3[24];
@@ -6496,7 +6519,7 @@ void MenuFunctions::displayHomeMenu() {
       snprintf(p3, sizeof(p3), "FLOCK %d", wifi_scan_obj.flock_devices);
       // three pills = sum(len)*6 + 3*12 padding + 2*6 gaps
       uint16_t total = (strlen(p1) + strlen(p2) + strlen(p3)) * 6 + 48;
-      if (narrow || total > SCREEN_WIDTH - 8) {
+      if (narrow || total > scr_w - 8) {
         snprintf(p1, sizeof(p1), "W%d", wifi_scan_obj.beacon_frames);
         snprintf(p2, sizeof(p2), "B%d", wifi_scan_obj.bt_frames);
         snprintf(p3, sizeof(p3), "F%d", wifi_scan_obj.flock_devices);
@@ -6504,7 +6527,7 @@ void MenuFunctions::displayHomeMenu() {
       }
       const uint16_t pill_h = compact ? 14 : 16;
       const uint16_t pill_y = compact ? (detail_y - 6) : detail_y;
-      uint16_t px = (SCREEN_WIDTH - total) / 2;
+      uint16_t px = (scr_w - total) / 2;
       const auto draw_pill = [&](const char* txt, uint16_t color) {
         const uint16_t w = strlen(txt) * 6 + 12;
         display_obj.tft.drawRoundRect(px, pill_y, w, pill_h, pill_h / 2, color);
@@ -6534,8 +6557,8 @@ void MenuFunctions::displayHomeMenu() {
     // y=272, the key legend fits as long as the bottom is <=256).
     if (narrow && !compact)
       box_h = expert ? 94 : 44;
-    display_obj.tft.fillRoundRect(8, box_y, SCREEN_WIDTH - 16, box_h, 4, PW_PANEL);
-    display_obj.tft.drawRoundRect(8, box_y, SCREEN_WIDTH - 16, box_h, 4, PW_BORDER);
+    display_obj.tft.fillRoundRect(8, box_y, scr_w - 16, box_h, 4, PW_PANEL);
+    display_obj.tft.drawRoundRect(8, box_y, scr_w - 16, box_h, 4, PW_BORDER);
     display_obj.tft.setTextSize(1);
     uint16_t row_y = box_y + 6;
     // PURE WARDRIVER: full-row fix indicator — green = fix, red = none,
@@ -6544,7 +6567,7 @@ void MenuFunctions::displayHomeMenu() {
     #ifdef HAS_GPS
       gps_fix = gps_obj.getGpsModuleStatus() && gps_obj.getFixStatus();
     #endif
-    display_obj.tft.fillRect(8, row_y - 2, SCREEN_WIDTH - 16, 12,
+    display_obj.tft.fillRect(8, row_y - 2, scr_w - 16, 12,
                              gps_fix ? PW_EMERALD : PW_RED);
     #ifdef HAS_GPS
       String gpsLine = "GPS ";
@@ -6610,7 +6633,7 @@ void MenuFunctions::displayHomeMenu() {
     if (compact) {
       // Compact box: two columns, so the channel, the rate and the distance
       // share a row with the state and the file name.
-      const uint16_t col_x = SCREEN_WIDTH / 2 + 8;
+      const uint16_t col_x = scr_w / 2 + 8;
       display_obj.tft.setTextColor(TFT_WHITE);
       display_obj.tft.setCursor(16, row_y);
       display_obj.tft.print(String("STATE ") + (expert ? "SCANNING" : "IDLE"));
@@ -6654,7 +6677,7 @@ void MenuFunctions::displayHomeMenu() {
             : String("portal wardrive.ui");
       }
       const char *hints = "sel:( rows:;/.";
-      const int hints_x = SCREEN_WIDTH - 16 - (int)(strlen(hints) * 6);
+      const int hints_x = scr_w - 16 - (int)(strlen(hints) * 6);
       if (16 + (int)portal_line.length() * 6 + 4 <= hints_x) {
         display_obj.tft.setCursor(16, row_y);
         display_obj.tft.print(portal_line);
@@ -6680,7 +6703,7 @@ void MenuFunctions::displayHomeMenu() {
           // sits behind the longest left label instead, and the coordinate
           // line -168 px wide - wraps instead of running off the panel.
           const uint16_t col_x = narrow ? (16 + 13 * 6 + 4)
-                                        : (SCREEN_WIDTH / 2 + 8);
+                                        : (scr_w / 2 + 8);
           display_obj.tft.setTextColor(PW_WHITE);
           display_obj.tft.setCursor(16, row_y);
           display_obj.tft.print(String("TIME ") + elapsed_text);
@@ -6723,7 +6746,7 @@ void MenuFunctions::displayHomeMenu() {
         line1_y = detail_end + 2;
         line2_y = line1_y + 10;
       } else {
-        uint16_t limit = SCREEN_HEIGHT;
+        uint16_t limit = scr_h;
         #ifdef HAS_TOUCH
           // Narrow panels: the stacked rows AND their legend own everything
           // below the box - on the 135x240 panel a second tester line would
@@ -6732,9 +6755,9 @@ void MenuFunctions::displayHomeMenu() {
           else if (home_btn_y - 6 < limit) limit = home_btn_y - 6;   // button row owns the bottom
         #endif
         #ifndef HAS_TOUCH
-          // Two-key panels (T-Display): the home buttons and their key
-          // legend own everything below the box.
-          if (narrow) limit = box_y;
+          // Two-key panels (T-Display) and side mode: the home buttons
+          // and their key legend own everything below the box.
+          if (narrow || g_screen_mode == SCREEN_MODE_SIDE) limit = box_y;
         #endif
         const uint16_t below = box_y + box_h + 3;
         if (limit >= below + 20) { line1_y = below; line2_y = below + 10; }
@@ -6771,7 +6794,7 @@ void MenuFunctions::displayHomeMenu() {
         display_obj.tft.setTextColor(PW_SKY);
         display_obj.tft.drawCentreString(
             "LAST SCAN W" + String(wifi_recent) + " B" + String(ble_recent),
-            SCREEN_WIDTH / 2, line1_y, 1);
+            scr_w / 2, line1_y, 1);
         if (line2_y != 0 && top_idx[0] >= 0) {
           String line = "";
           for (uint8_t k = 0; k < 3 && top_idx[k] >= 0; k++) {
@@ -6782,7 +6805,7 @@ void MenuFunctions::displayHomeMenu() {
             line += String(k + 1) + " " + ssid + " " + String(ap.rssi);
           }
           display_obj.tft.setTextColor(TFT_WHITE);
-          display_obj.tft.drawCentreString(line, SCREEN_WIDTH / 2, line2_y, 1);
+          display_obj.tft.drawCentreString(line, scr_w / 2, line2_y, 1);
         }
       }
     }
@@ -6800,9 +6823,9 @@ void MenuFunctions::displayHomeMenu() {
       display_obj.tft.setTextSize(1);
       const uint16_t btn_h = 14;
       const uint16_t btn_gap = 0;
-      const uint16_t btn_w = SCREEN_WIDTH - 16;
+      const uint16_t btn_w = scr_w - 16;
       const uint16_t rows_h = (btn_h + btn_gap) * 3;
-      const uint16_t btn_y0 = SCREEN_HEIGHT - 6 - rows_h;
+      const uint16_t btn_y0 = scr_h - 6 - rows_h;
       const uint16_t box_bottom = box_y + box_h;
       // The legend sits two lines above the buttons and only fits while the
       // box is the idle one - in the expert view the telemetry box is too
@@ -6811,12 +6834,12 @@ void MenuFunctions::displayHomeMenu() {
       // is 6 px per char, so both lines are 22 chars = 132 px, they fit
       // the 135 px panel): short click = prev/next, double click or
       // ~600 ms hold = back/ok, in the same BOOT/SELECT order as line one.
-      if (SCREEN_HEIGHT >= box_bottom + 2 + 16 + rows_h + 4) {
+      if (scr_h >= box_bottom + 2 + 16 + rows_h + 4) {
         display_obj.tft.setTextColor(PW_GRAY);
         display_obj.tft.drawCentreString("BOOT:prev  SELECT:next",
-                                         SCREEN_WIDTH / 2, btn_y0 - 16, 1);
+                                         scr_w / 2, btn_y0 - 16, 1);
         display_obj.tft.drawCentreString("double/hold: back / ok",
-                                         SCREEN_WIDTH / 2, btn_y0 - 8, 1);
+                                         scr_w / 2, btn_y0 - 8, 1);
       }
       for (uint8_t i = 0; i < 3 && i < current_menu->list->size(); i++) {
         char buf[32];
@@ -6837,11 +6860,38 @@ void MenuFunctions::displayHomeMenu() {
         display_obj.tft.print(buf);
       }
     }
+    #ifndef HAS_TOUCH
+    else if (g_screen_mode == SCREEN_MODE_SIDE) {
+      // Side mode: three columns along the bottom - the stacked sheet has
+      // no room here (the compact expert box already ends at y=134 of170)
+      // and the touch row does not exist on key boards. Visual only:
+      // navigation still runs through the keys.
+      display_obj.tft.setTextSize(1);
+      const uint16_t side_gap = 6;
+      const uint16_t side_w = (scr_w - 16 - 2 * side_gap) / 3;
+      const uint16_t side_y = scr_h - 6 - 14;
+      for (uint8_t i = 0; i < 3 && i < current_menu->list->size(); i++) {
+        char buf[32];
+        current_menu->list->get(i).name.toCharArray(buf, sizeof(buf));
+        const bool sel = (current_menu->selected == i);
+        const uint16_t x = 8 + i * (side_w + side_gap);
+        display_obj.tft.fillRoundRect(x, side_y, side_w, 14, 4,
+                                      sel ? PW_PANEL : PW_BG);
+        display_obj.tft.drawRoundRect(x, side_y, side_w, 14, 4,
+                                      sel ? PW_EMERALD : PW_BORDER);
+        display_obj.tft.setTextColor(sel ? PW_EMERALD : PW_GRAY);
+        display_obj.tft.setCursor(x + (sel ? 8 : 10), side_y + 3);
+        if (sel)
+          display_obj.tft.print("> ");
+        display_obj.tft.print(buf);
+      }
+    }
+    #endif
     #ifdef HAS_TOUCH
       if (!narrow) {
         const uint16_t accent[3] = {PW_EMERALD, PW_SKY, PW_VIOLET};
         const uint16_t btn_gap = 6;
-        const uint16_t btn_w = (SCREEN_WIDTH - 16 - 2 * btn_gap) / 3;
+        const uint16_t btn_w = (scr_w - 16 - 2 * btn_gap) / 3;
         for (uint8_t i = 0; i < 3 && i < current_menu->list->size(); i++) {
           char buf[32];
           current_menu->list->get(i).name.toCharArray(buf, sizeof(buf));

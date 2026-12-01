@@ -29,6 +29,25 @@ Ready-to-flash images (e.g. with the
   the factory LVGL demo on first boot)
 - `Pure-Wardrive-Freenove-4.0-app.bin` — Freenove S3 4.0", update
   (`0x10000`)
+- `Pure-Wardrive-V8-4MB.bin` - Marauder V8 for4 MB ESP32 boards (same
+  firmware, `no_ota` partition layout), first install (`0x0`)
+- `Pure-Wardrive-Node-ESP32.bin` / `-app.bin` - headless node on the classic
+  ESP32 (`0x0` / `0x10000`)
+- `Pure-Wardrive-Node-C3.bin` / `-app.bin` - headless node on the ESP32-C3
+- `Pure-Wardrive-Node-C5.bin` / `-app.bin` - headless node on the ESP32-C5
+  (8 MB flash)
+- `Pure-Wardrive-Node-C6.bin` / `-app.bin` - headless node on the M5 Nano C6
+- `Pure-Wardrive-Node-XIAO-S3.bin` / `-app.bin` - headless node on the Seeed
+  XIAO ESP32-S3 (8 MB flash)
+- `Pure-Wardrive-T-Display-S3.bin` / `-app.bin` - LilyGO T-Display S3,1.9"
+  panel (ST7789170x320,8-bit parallel, two keys)
+- `Pure-Wardrive-T-Display-S3-114.bin` / `-app.bin` - LilyGO T-Display S3,
+  original1.14" panel (ST7789135x240, SPI, two keys)
+- `Pure-Wardrive-T-Display-S3-Touch.bin` / `-app.bin` - the1.9" panel with
+  the capacitive layer (CST816S) - needs the touch build, not the plain one
+- `Pure-Wardrive-Waveshare-C6-LCD.bin` / `-app.bin` - Waveshare
+  ESP32-C6-LCD-1.47 (ESP32-C6, ST7789172x320, one BOOT key, onboard TF slot;
+  flash with `esptool --chip esp32c6`)
 - `Wardrive-test-package.zip` — M5 Cardputer Zero (Linux, AArch64). **Not
   flashed**: unzip it on the device and run `sudo bash install.sh`, or copy
   the three files into `/usr/share/APPLaunch/` by hand. The Zero runs it as

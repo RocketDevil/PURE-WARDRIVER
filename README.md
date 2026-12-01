@@ -20,6 +20,9 @@ device. Main target is the Marauder V8, more boards are added over time.
 - **SYNC** - upload log files to [WDGWars](https://wdgwars.pl),
   [WiGLE](https://wigle.net) or Wardrift (one file, one target or all three)
 - **MENU** - file browser, Saved WiFi, geofences, GPS tools, settings
+- Boot portal at **http://wardrive.ui**: upload keys, sweep/LoRa options and
+  up to five WiFi networks for the upload - the node joins the saved one
+  that is visible (best signal first)
 - Boot self-test, blue touch UI, two-tap SCAN/STOP guards against pocket presses
 - Expert home screen while scanning: time, distance, coordinates, channel, AP
   rate, GPS accuracy (GPS row green on fix, red without)
@@ -78,6 +81,16 @@ confirmed in the field (fix with 9 satellites). The UART is initialised at
 boot, so the change applies after a reboot; the boot log prints the wiring in
 use (`GPS wiring: ...`).
 
+### GPS wiring (LilyGO T-Display S3)
+
+The T-Display carries no GPS on board - wire a module to the placeholder
+pads, which are the firmware defaults since the echo_name feedback round:
+**module TX to GPIO16, module RX to GPIO21** (`GPS_TX 16 / GPS_RX 21`,
+UART2 at9600 baud - a reboot picks the wiring up). The naming follows the
+module side: `GPS_TX` is the pin the ESP listens on. Both revisions
+(1.14" SPI and1.9" parallel) keep GPIO16 and GPIO21 free, so the same
+two pads work on either panel.
+
 ### Screen layout
 
 The home dashboard and the boot checklist are drawn for the tall V8 panel
@@ -85,11 +98,15 @@ The home dashboard and the boot checklist are drawn for the tall V8 panel
 compact layout: smaller AP counter, two-column info box, tighter rows - nothing
 is cut off below the fold.
 
-`MENU > Settings > Screen rotation` flips the panel by180 degrees (persisted,
-applied immediately) so the device can be used exactly upside down - one click
-turns it around, one click turns it back. Width and height stay the same, so no
-layout changes; on the resistive-touch boards the touch controller is flipped
-with the panel (recalibrate under Settings if a flip ever feels off).
+`MENU > Settings > Screen rotation` cycles three states (persisted,
+applied immediately): normal, flipped and side90. Flipped turns the panel by
+180 degrees so the device can be used exactly upside down - one click turns
+it around, one click turns it back - with the same layout, since width and
+height stay the same. **side90 is the wardrive view**: only the home
+dashboard turns a quarter turn and draws in landscape (the compact layout
+family, three button columns along the bottom), while menus and every other
+screen stay portrait. On the resistive-touch boards the touch controller is
+flipped with the panel (recalibrate under Settings if a flip ever feels off).
 
 </details>
 
@@ -146,6 +163,17 @@ open. Portal and scan exclude each other: a scan started while the portal is
 up closes it, and opening the portal from the settings stops a running search
 first.
 
+The portal's **WiFi for uploads** section manages the saved networks: it
+lists them with a **remove** button each and a counter (`N/5`), and **Add
+WiFi** stores a new network - saving an SSID that is already there updates
+it and moves it to the front, the fifth slot is the limit. Passwords never
+leave the device (stored obfuscated, only the SSID is shown). For an upload
+the node joins the saved network that is actually **visible - best signal
+first** - so one portal visit with several home/hotspot networks makes the
+drive roam between them; a single-credential file from older builds stays
+as the fallback. The same list lives on the device under
+`MENU > Saved WiFi`.
+
 The startup check itself replaces the old boot logo: display, touch, battery,
 SD, upload WiFi, the four API.txt keys, config, WiFi/BLE, GPS, hotspot and
 profile - shown until the user acts, up to 10 s (short panels get the dynamic
@@ -171,7 +199,7 @@ as `offline`.
 
 Two limits are by design: the boot portal's own AP is per board and does not
 carry the link (all boards must join the same WiFi through the portal's
-Upload WiFi field), and some access points drop broadcast datagrams - this is
+saved WiFi list), and some access points drop broadcast datagrams - this is
 a status display, never a control path. The same list lives on the device
 under `MENU > Nodes`. The Cardputer Zero app speaks the same datagrams (its
 stats line shows `ND:n` for live neighbours), so one LAN carries both device
