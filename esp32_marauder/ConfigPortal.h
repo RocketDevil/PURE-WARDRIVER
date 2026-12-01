@@ -54,7 +54,9 @@ public:
 private:
     void serve(WiFiClient &client);
     String renderPage() const;
-    void saveForm(const String &body);
+    // Returns a note for the Saved page (what changed, or why the WiFi
+    // list action failed - e.g. the five-profile limit).
+    String saveForm(const String &body);
 
     WiFiServer server_{80};
     DNSServer dns_;                  // captive: *.anything -> our IP

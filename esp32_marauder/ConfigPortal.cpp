@@ -201,15 +201,21 @@ void ConfigPortal::serve(WiFiClient &client)
         (sp1 >= 0 && sp2 > sp1) ? first.substring(sp1 + 1, sp2) : String("/");
 
     if (method == "POST" && path == "/save") {
-        saveForm(body);
+        const String note = saveForm(body);
+        String reply =
+            String("<html><body style=\"font-family:sans-serif;background:#111;"
+                   "color:#eee;max-width:24em;margin:2em auto\">"
+                   "<h2>Saved.</h2>");
+        if (note.length() > 0)
+            reply += "<p style=\"background:#161d27;border:1px solid #60a5fa;"
+                     "border-radius:8px;padding:8px\">" + note + "</p>";
+        reply += "<p>The node uses these values for its next upload. "
+                 "<a href=\"/\" style=\"color:#3ddc97\">back to settings</a>"
+                 " - or close this page.</p></body></html>";
         client.print(
             "HTTP/1.1200 OK\r\nContent-Type: text/html\r\n"
-            "Connection: close\r\n\r\n"
-            "<html><body style=\"font-family:sans-serif;background:#111;"
-            "color:#eee;max-width:24em;margin:2em auto\">"
-            "<h2>Saved.</h2>"
-            "<p>The node uses these values for its next upload. "
-            "You can close this page.</p></body></html>");
+            "Connection: close\r\n\r\n");
+        client.print(reply);
         // Inside the boot window a Save is the user being done - close
         // after the reply went out. From the settings menu the portal
         // stays up so several things can be changed in one visit.
@@ -230,10 +236,30 @@ void ConfigPortal::serve(WiFiClient &client)
 
 String ConfigPortal::renderPage() const
 {
-    String ssid = "";
-    String pass = "";
-    wifi_scan_obj.loadUploadCredentials(ssid, pass);
-    ssid.replace("\"", "&quot;");  // keep the value attribute closed
+    // Saved-WiFi rows (issue #1): the obfuscated profile store is the
+    // source of truth for uploads - the legacy single-credential file is
+    // only the fallback for installs without any profile, so nothing is
+    // pre-filled from it anymore. Escape order matters: & first.
+    String wifi_rows;
+    const uint8_t wifi_count = settings_obj.getSavedWifiCount();
+    for (uint8_t i = 0; i < wifi_count; i++) {
+        String entry, ignored_pass;
+        if (!settings_obj.loadSavedWifiCredential(i, entry, ignored_pass))
+            continue;
+        entry.replace("&", "&" "amp;");
+        entry.replace("<", "&" "lt;");
+        entry.replace(">", "&" "gt;");
+        entry.replace("\"", "&" "quot;");
+        wifi_rows +=
+            "<div style=\"display:flex;justify-content:space-between;"
+            "align-items:center;padding:.2em 0\">"
+            "<b>" + entry + "</b>"
+            "<button name=wifidel value=" + String(i) +
+            " style=\"background:#7a2b2b;color:#eee;border:0;"
+            "border-radius:4px;padding:.2em .9em\">remove</button></div>";
+    }
+    // (single-credential prefill removed - the saved-wifi rows above are
+    // the list now; the legacy file stays a write-only fallback.)
 
     // PURE WARDRIVER: LIVE block numbers - the retained scan lists are
     // refreshed by the running scan; "recent" counts hits within the last
@@ -307,12 +333,16 @@ String ConfigPortal::renderPage() const
         "max-width:24em;margin:1em auto\">"
         "<h2>PURE WARDRIVER</h2>"
         "<form method=POST action=/save>"
-        "<p>WiFi for uploads<br><input name=ssid "
-        "placeholder=\"network\" value=\"") +
-        ssid +
-        "\"></p>"
-        "<p>Password<br><input name=pass type=password "
-        "placeholder=\"(unchanged)\"></p>"
+        "<h3>WiFi for uploads (" + String(wifi_count) + "/" +
+        String(MAX_SAVED_WIFI_PROFILES) + ")</h3>"
+        "<p style=\"color:#888;font-size:.8em\">The upload joins the saved "
+        "network that is visible - best signal first.</p>" +
+        wifi_rows +
+        "<p>Add network<br><input name=newssid placeholder=\"network name\">"
+        "<br>Password<br><input name=newpass type=password></p>"
+        "<p><button name=wifiadd value=1 style=\"background:#2a6;"
+        "color:#000;border:0;border-radius:4px;padding:.4em 1em\">"
+        "Add WiFi</button></p>") +
         "<p>WDGWars key<br><input name=wdg placeholder=\"(unchanged)\"></p>"
         "<p>Wardrift key<br><input name=wrd placeholder=\"(unchanged)\"></p>"
         "<p>WiGLE API name<br><input name=wu placeholder=\"(unchanged)\"></p>"
@@ -402,7 +432,7 @@ String ConfigPortal::renderPage() const
         "</body>";
 }
 
-void ConfigPortal::saveForm(const String &body)
+String ConfigPortal::saveForm(const String &body)
 {
     // One URL-encoded parameter lookup: name=value pairs split by '&'.
     auto param = [&body](const String &name) -> String {
@@ -420,6 +450,43 @@ void ConfigPortal::saveForm(const String &body)
         }
         return String();
     };
+
+    // Multi-AP list actions (issue #1): "Add WiFi" appends or updates a
+    // profile - the store rotates a new/updated entry to the front, so
+    // the network just configured is tried first. "remove" drops one.
+    // Both ride the main Save form; when both are present the add wins.
+    String note = "";
+    const String newssid = param("newssid");
+    const String newpass = param("newpass");
+    if (newssid.length() > 0) {
+        String esc = newssid;
+        esc.replace("&", "&" "amp;");
+        esc.replace("<", "&" "lt;");
+        esc.replace(">", "&" "gt;");
+        esc.replace("\"", "&" "quot;");
+        const WifiCredentialSaveResult res =
+            settings_obj.saveWifiCredential(newssid, newpass, -1);
+        if (res == WIFI_CREDENTIAL_FULL)
+            note = "The WiFi list is full (" +
+                   String(MAX_SAVED_WIFI_PROFILES) +
+                   " networks) - remove one first.";
+        else if (res == WIFI_CREDENTIAL_ERROR)
+            note = "Could not store '" + esc +
+                   "' (SSID up to 32, password up to 63 characters).";
+        else if (res == WIFI_CREDENTIAL_UPDATED)
+            note = "Updated '" + esc + "' and moved it to the front.";
+        else
+            note = "Added '" + esc + "' (" +
+                   String(settings_obj.getSavedWifiCount()) + "/" +
+                   String(MAX_SAVED_WIFI_PROFILES) + ").";
+    } else if (param("wifidel").length() > 0) {
+        const int idx = param("wifidel").toInt();
+        if (idx >= 0 &&
+            settings_obj.removeSavedWifiCredential((uint8_t)idx))
+            note = "Network removed.";
+        else
+            note = "Could not remove that entry.";
+    }
 
     const String ssid = param("ssid");
     const String pass = param("pass");
@@ -496,6 +563,7 @@ void ConfigPortal::saveForm(const String &body)
     lora_capture.setOverride("cr",   param("lora_cr"));
     lora_capture.setOverride("sync", param("lora_sync"));
 #endif
+    return note;
 }
 
 bool loadBootPortalPref()

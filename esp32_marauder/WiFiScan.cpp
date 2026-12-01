@@ -12085,14 +12085,18 @@ uint16_t WiFiScan::rssiToColor(int8_t rssi) {
     // costs a failed upload.
     this->upload_last_try_ms = millis();
     String ssid, pass;
+    // Saved profiles first (issue #1): they are the multi-AP list - the
+    // upload joins the saved network that is actually visible (best
+    // signal). The legacy single-credential file stays as the fallback
+    // for installs that never added a profile; before this reorder it
+    // shadowed the profile path completely.
+    if (settings_obj.getSavedWifiCount() > 0 && this->joinSavedWiFi(false)) {
+      this->upload_wifi_auto = true;
+      this->upload_link_ms = millis();
+      Serial.println(F("[UPLOAD] Upload WiFi ready (saved profiles)"));
+      return true;
+    }
     if (!this->loadUploadCredentials(ssid, pass)) {
-      // No SD master (already imported)? Fall back to obfuscated SPIFFS profiles.
-      if (settings_obj.getSavedWifiCount() > 0 && this->joinSavedWiFi(false)) {
-        this->upload_wifi_auto = true;
-        this->upload_link_ms = millis();
-        Serial.println(F("[UPLOAD] Upload WiFi ready (saved)"));
-        return true;
-      }
       Serial.println(F("[UPLOAD] No upload WiFi credentials on SD"));
       return false;
     }
