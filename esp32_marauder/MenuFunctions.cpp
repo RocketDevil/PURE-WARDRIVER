@@ -6552,7 +6552,11 @@ void MenuFunctions::displayHomeMenu() {
     // edge instead - every row inside is positioned relative to box_y, so
     // only the box moves, not its content.
     const uint16_t box_y = compact ? 64 : (expert ? 96 : 128);
-    uint16_t box_h = compact ? (expert ? 70 : 44) : (expert ? 92 : 54);
+    // Tight (128x128 Mini drive): the expert box would end at y=134 -
+    // past the panel. Close it under the last row instead (SD ends
+    // y=116, border at y=118); the portal/hints row stays below it.
+    uint16_t box_h = compact ? (expert ? (narrow ? 55 : 70) : 44)
+                             : (expert ? 92 : 54);
     // On the narrow two-key panels everything below the box belongs to the
     // button stack (T-Display sheet). The coordinate line wraps to two rows
     // there, which is what the expert box has to make room for - idle44,
@@ -6593,18 +6597,26 @@ void MenuFunctions::displayHomeMenu() {
     String sdLine = "SD --";
     uint16_t sdColor = TFT_WHITE;
     #ifdef HAS_SD
+      // Tight = compact + narrow + expert: the second column starts at
+      // x=72, so only ~8 chars fit left of it (128x128 Mini drive).
+      const bool tightSd = compact && narrow && expert;
       sdLine = "SD ";
       if (sd_obj.supported) {
         if (wifi_scan_obj.currentScanMode == WIFI_SCAN_WAR_DRIVE) {
           String fn = buffer_obj.getFileName();
-          // The compact box has a second column, so the file name has to
-          // stay short enough to fit in front of it.
-          sdLine += (fn.length() > 0) ? fn.substring(0, compact ? 15 : 18) : "recording";
+          if (tightSd) {
+            // The name is constant (wardrive_N) anyway - state only.
+            sdLine += "rec";
+          } else {
+            // The compact box has a second column, so the file name has to
+            // stay short enough to fit in front of it.
+            sdLine += (fn.length() > 0) ? fn.substring(0, compact ? 15 : 18) : "recording";
+          }
         } else {
           sdLine += "ready";
         }
       } else {
-        sdLine += "no card";
+        sdLine += tightSd ? "none" : "no card";
         sdColor = TFT_RED;
       }
     #endif
@@ -6640,20 +6652,30 @@ void MenuFunctions::displayHomeMenu() {
       // Compact box: two columns, so the channel, the rate and the distance
       // share a row with the state and the file name.
       const uint16_t col_x = scr_w / 2 + 8;
+      // Tight columns: on the 128x128 Mini panels col_x=72 leaves 56 px
+      // left / 40 px right - "STATE SCANNING", the band suffix, "TIME "
+      // and "DIST " would all collide with the second column, so the
+      // rows show their value only there (every metric stays visible).
+      const bool tight = narrow && expert;
       display_obj.tft.setTextColor(TFT_WHITE);
       display_obj.tft.setCursor(16, row_y);
-      display_obj.tft.print(String("STATE ") + (expert ? "SCANNING" : "IDLE"));
+      display_obj.tft.print(tight ? String("SCANNING")
+                                  : String("STATE ") + (expert ? "SCANNING" : "IDLE"));
       if (expert) {
         display_obj.tft.setCursor(col_x, row_y);
-        // band per mockup: channels1-14 =2.4 GHz, above =5 GHz
-        display_obj.tft.print(String("CH ") + wifi_scan_obj.old_channel +
-                              (wifi_scan_obj.old_channel <= 14 ? " 2.4G" : " 5G"));
+        // band per mockup: channels1-14 =2.4 GHz, above =5 GHz (dropped
+        // when tight - "CH 6 2.4G" would cross the box border)
+        String chLine = String("CH ") + wifi_scan_obj.old_channel;
+        if (!tight)
+          chLine += (wifi_scan_obj.old_channel <= 14 ? " 2.4G" : " 5G");
+        display_obj.tft.print(chLine);
       }
       row_y += 13;
       if (expert) {
         display_obj.tft.setTextColor(TFT_WHITE);
         display_obj.tft.setCursor(16, row_y);
-        display_obj.tft.print(String("TIME ") + elapsed_text);
+        display_obj.tft.print(tight ? elapsed_text
+                                    : String("TIME ") + elapsed_text);
         display_obj.tft.setCursor(col_x, row_y);
         // Narrow: value only - "RATE " + value would still overflow the
         // right column on the128-px Mini panels.
@@ -6667,7 +6689,8 @@ void MenuFunctions::displayHomeMenu() {
       if (expert) {
         display_obj.tft.setTextColor(TFT_WHITE);
         display_obj.tft.setCursor(col_x, row_y);
-        display_obj.tft.print("DIST " + distance_text);
+        display_obj.tft.print(tight ? distance_text
+                                    : String("DIST ") + distance_text);
       }
       row_y += 13;
       // Mockup bottom row: portal address left, key hints right. The
