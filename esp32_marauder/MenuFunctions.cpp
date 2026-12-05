@@ -6473,7 +6473,9 @@ void MenuFunctions::displayHomeMenu() {
     const uint16_t line_y = compact ? 11 : 16;
     const uint16_t label_y = compact ? 13 : 20;
     const uint8_t num_size = compact ? 4 : 5;
-    const uint16_t num_y = compact ? 22 : 36;
+    // Number sits2 px higher on compact panels so its last row (y=46)
+    // clears the counter boxes at y=49 instead of touching them.
+    const uint16_t num_y = compact ? 20 : 36;
     const uint16_t detail_y = compact ? 55 : 80;
 
     // Status row: WARDRIVE + battery
