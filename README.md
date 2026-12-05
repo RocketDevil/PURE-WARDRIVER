@@ -104,7 +104,9 @@ applied immediately): normal, flipped and side90. Flipped turns the panel by
 it around, one click turns it back - with the same layout, since width and
 height stay the same. **side90 is the wardrive view**: only the home
 dashboard turns a quarter turn and draws in landscape (the compact layout
-family, three button columns along the bottom), while menus and every other
+family, three button columns along the bottom - only where they fit below
+the info box; the 1.14" panel drops them instead of overprinting the SD
+and portal rows), while menus and every other
 screen stay portrait. On the resistive-touch boards the touch controller is
 flipped with the panel (recalibrate under Settings if a flip ever feels off).
 

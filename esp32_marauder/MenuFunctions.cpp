@@ -6530,7 +6530,10 @@ void MenuFunctions::displayHomeMenu() {
       uint16_t px = (scr_w - total) / 2;
       const auto draw_pill = [&](const char* txt, uint16_t color) {
         const uint16_t w = strlen(txt) * 6 + 12;
-        display_obj.tft.drawRoundRect(px, pill_y, w, pill_h, pill_h / 2, color);
+        // Plain border, not a pill: the rounded ends belonged to the
+        // hotspot settings sliders and looked wrong on the counters
+        // (user decision 2026-12-04).
+        display_obj.tft.drawRect(px, pill_y, w, pill_h, color);
         display_obj.tft.setTextColor(color);
         display_obj.tft.setCursor(px + 6, pill_y + (pill_h - 8) / 2);
         display_obj.tft.print(txt);
@@ -6621,8 +6624,11 @@ void MenuFunctions::displayHomeMenu() {
             ? String(distance_m / 1000.0f, 2) + " km"
             : String(distance_m, 1) + " m";
         const uint32_t ap_total = wifi_scan_obj.beacon_frames + wifi_scan_obj.bt_frames;
+        // Narrow panels only have room for the bare value in the right
+        // column ("RATE 1590 AP/min" overflows a135-px panel) - the unit
+        // is dropped there, see the RATE prints below.
         rate_text = (elapsed_s >= 5)
-            ? String(ap_total * 60 / elapsed_s) + " AP/min"
+            ? String(ap_total * 60 / elapsed_s) + (narrow ? "" : " AP/min")
             : "--";
         acc_text = gps_obj.getFixStatus()
             ? String(gps_obj.getAccuracy(), 1) + "m"
@@ -6649,7 +6655,10 @@ void MenuFunctions::displayHomeMenu() {
         display_obj.tft.setCursor(16, row_y);
         display_obj.tft.print(String("TIME ") + elapsed_text);
         display_obj.tft.setCursor(col_x, row_y);
-        display_obj.tft.print("RATE " + rate_text);
+        // Narrow: value only - "RATE " + value would still overflow the
+        // right column on the128-px Mini panels.
+        display_obj.tft.print(narrow ? rate_text
+                                     : String("RATE ") + rate_text);
       }
       row_y += 13;
       display_obj.tft.setTextColor(sdColor);
@@ -6715,7 +6724,10 @@ void MenuFunctions::displayHomeMenu() {
           display_obj.tft.setCursor(16, row_y);
           display_obj.tft.print("DIST " + distance_text);
           display_obj.tft.setCursor(col_x, row_y);
-          display_obj.tft.print("RATE " + rate_text);
+          // Narrow: value only (col_x=98 leaves37 px on a135-px panel,
+          // "RATE " + value alone needs54).
+          display_obj.tft.print(narrow ? rate_text
+                                       : String("RATE ") + rate_text);
           row_y += 13;
           display_obj.tft.setCursor(16, row_y);
           if (narrow) {
@@ -6727,6 +6739,15 @@ void MenuFunctions::displayHomeMenu() {
         }
       #endif
     }
+
+    // Rows can extend BELOW the box border: the compact layout draws the
+    // SD line (y=109) and the portal/hints row (y=122) past it. Tester
+    // lines and button stacks have to clear all of it - otherwise they
+    // overprint those rows (CP-ADV/Cardputer/StickC idle, the Mini
+    // sheet, the1.14" side90 view).
+    uint16_t content_bottom = box_y + box_h;
+    if (compact && box_y + 66 > content_bottom)
+      content_bottom = box_y + 66;  // portal row y=122 +8 px of text
 
     // PURE WARDRIVER tester list: newest-scan device counts + the three
     // nearest APs, drawn small below the counts. Recency uses the
@@ -6759,7 +6780,7 @@ void MenuFunctions::displayHomeMenu() {
           // and their key legend own everything below the box.
           if (narrow || g_screen_mode == SCREEN_MODE_SIDE) limit = box_y;
         #endif
-        const uint16_t below = box_y + box_h + 3;
+        const uint16_t below = content_bottom + 3;
         if (limit >= below + 20) { line1_y = below; line2_y = below + 10; }
         else if (limit >= below + 10) { line1_y = below; }
       }
@@ -6816,17 +6837,19 @@ void MenuFunctions::displayHomeMenu() {
     // a 170 px panel. The wide touch panels (V8/CYD) get the three columns
     // of their sheet; key[] is what the direct-touch hit test (Fix1) uses,
     // so the taps follow them.
-    if (narrow) {
-      // T-Display sheet: the three entries are full-width rows stacked on
-      // top of each other - three columns would leave only 49 px per label
-      // on this 170 px panel. Bottom anchored.
+    // T-Display sheet: the three entries are full-width rows stacked on
+    // top of each other - three columns would leave only 49 px per label
+    // on this 170 px panel. Bottom anchored. Drawn only where the row
+    // clears ALL box content: on the 128x128 Mini panels btn_y0=80 lands
+    // inside the box rows (STATE y=83, SD y=109) and would overprint them.
+    const uint16_t btn_h = 14;
+    const uint16_t btn_gap = 0;
+    const uint16_t btn_w = scr_w - 16;
+    const uint16_t rows_h = (btn_h + btn_gap) * 3;
+    const uint16_t btn_y0 = scr_h - 6 - rows_h;
+    const uint16_t box_bottom = box_y + box_h;
+    if (narrow && btn_y0 >= content_bottom) {
       display_obj.tft.setTextSize(1);
-      const uint16_t btn_h = 14;
-      const uint16_t btn_gap = 0;
-      const uint16_t btn_w = scr_w - 16;
-      const uint16_t rows_h = (btn_h + btn_gap) * 3;
-      const uint16_t btn_y0 = scr_h - 6 - rows_h;
-      const uint16_t box_bottom = box_y + box_h;
       // The legend sits two lines above the buttons and only fits while the
       // box is the idle one - in the expert view the telemetry box is too
       // tall for it on the 135x240 panel, and the scheme is only needed
@@ -6861,11 +6884,15 @@ void MenuFunctions::displayHomeMenu() {
       }
     }
     #ifndef HAS_TOUCH
-    else if (g_screen_mode == SCREEN_MODE_SIDE) {
+    else if (g_screen_mode == SCREEN_MODE_SIDE &&
+             (scr_h - 6 - 14) >= content_bottom) {
       // Side mode: three columns along the bottom - the stacked sheet has
       // no room here (the compact expert box already ends at y=134 of170)
       // and the touch row does not exist on key boards. Visual only:
-      // navigation still runs through the keys.
+      // navigation still runs through the keys. Drawn only when the row
+      // clears ALL box content: on the1.14" side90 view (content ends
+      // y=130/134, row at y=115) it would overprint the SD and portal
+      // rows (side90 finding).
       display_obj.tft.setTextSize(1);
       const uint16_t side_gap = 6;
       const uint16_t side_w = (scr_w - 16 - 2 * side_gap) / 3;
