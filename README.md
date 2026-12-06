@@ -378,176 +378,22 @@ Alternatives: `C5_Py_Flasher_for_v8/c5_flasher.py` or `esptool.py`
 <details>
 <summary><b>Building from source</b> (not needed - ready-made builds are in <code>firmware/</code>)</summary>
 
-Requires Arduino-ESP32 core 3.3.4 and the libraries in your sketchbook. Both
-live on the J: drive, configured in `arduino-cli.yaml` in the repo root
-(`directories.data` = core + tools, `directories.user` = sketchbook with the
-libraries). Adjust the two paths if your setup differs.
+The build tooling (arduino-cli wrapper, per-board configs and the TFT_eSPI
+panel setup dispatcher) is internal and not part of this repository.
+What ships here instead:
 
-The panel setup is picked from the board define, so the same sketch builds for
-the V8 and for the CYD. `tools/stage-tft-setup.ps1` installs the dispatcher
-into the sketchbook once:
+- **ready-made images** in `firmware/` - flash them with the web flasher above
+- **the firmware source** in `esp32_marauder/` - every board selection and
+  layout flag lives in `configs.h`
 
-```powershell
-powershell -ExecutionPolicy Bypass -File .\tools\stage-tft-setup.ps1
-```
-
-### V8 / M5 Shark V8
-
-```powershell
-.\tools\arduino-cli.exe compile `
-  --config-file arduino-cli.yaml `
-  --fqbn "esp32:esp32:esp32c5:FlashSize=8M,PartitionScheme=default_8MB,PSRAM=enabled" `
-  --build-property "compiler.cpp.extra_flags=-DMARAUDER_V8" `
-  --warnings none ./esp32_marauder --output-dir ./build_pure_wardrive_v8
-```
-
-The M5 Shark adds `-DM5SHARK_V8`, the 4 MB build uses
-`FlashSize=4M,PartitionScheme=no_ota`.
-
-### M5 Cardputer ADV
-
-Uses its own environment in `sketchbooks/CP-ADV` (core 2.0.11). First copy the
-sample config and **replace both paths with your own, or the build will fail**:
-
-```powershell
-Copy-Item sketchbooks/CP-ADV/arduino-cli.yaml.sample sketchbooks/CP-ADV/arduino-cli.yaml
-```
-
-- `data:` - where the ESP32 core 2.0.11 + libraries get installed
-  (any empty folder, e.g. `J:/PURE WARDRIVER/pw-env/cpadv-data`)
-- `user:` - this repo's `sketchbooks/CP-ADV` folder (absolute path)
-
-The TFT_eSPI setup for the ADV panel must use the **full** `ST7789_DRIVER`
-(minimal `_2` leaves the panel black), `USE_HSPI_PORT` (SPI3, like M5GFX),
-40 MHz SPI, and `TFT_BGR` colour order.
-
-```powershell
-.\tools\arduino-cli.exe compile --config-file sketchbooks/CP-ADV/arduino-cli.yaml `
-  --fqbn "esp32:esp32:esp32s3:PartitionScheme=min_spiffs,FlashSize=8M,PSRAM=disabled" `
-  --build-property "compiler.cpp.extra_flags=-DMARAUDER_CARDPUTER_ADV" `
-  --warnings none ./esp32_marauder --output-dir ./build_cpadv
-```
-
-Core 2.0.11 does not produce a merged image, so the full bin is built by hand
-(bootloader at `0x0` on the S3):
-
-```powershell
-<esptool> --chip esp32s3 merge_bin -o ./firmware/Pure-Wardrive-CP-ADV.bin `
-  --flash_mode dio --flash_freq 80m --flash_size 8MB `
-  0x0 ./build_cpadv/esp32_marauder.ino.bootloader.bin `
-  0x8000 ./build_cpadv/esp32_marauder.ino.partitions.bin `
-  0x10000 ./build_cpadv/esp32_marauder.ino.bin
-```
-
-### CYD-C5-NM
-
-```powershell
-powershell -ExecutionPolicy Bypass -File .\tools\build-cyd.ps1
-```
-
-The CYD has 16 MB flash and its own partition layout
-(`esp32_marauder/partitions_cyd_c5_16MB.csv`). The script stages it as
-`partitions.csv` and removes it again afterwards; run it with `-Clean` if a
-build was interrupted.
-
-The panel setup does **not** need switching by hand: `User_Setup_Select.h` in
-your sketchbook's TFT_eSPI includes `User_Setup_purewardriver.h`, which picks
-the panel setup from the board define. The dispatcher lives in
-`tft-setups/User_Setup_purewardriver.h` in this repo and is installed by
-`tools/stage-tft-setup.ps1` (also called by the CYD build script):
-
-```c
-#ifdef MARAUDER_CYD_C5
-  #include <User_Setup_marauder_cyd_c5.h>
-#elif defined(MARAUDER_TDISPLAY_S3_190)
-  #include <User_Setup_tdisplay_s3_190.h>
-#elif defined(MARAUDER_TDISPLAY_S3_114)
-  #include <User_Setup_tdisplay_s3_114.h>
-#elif defined(MARAUDER_WAVESHARE_C6_LCD)
-  #include <User_Setup_waveshare_c6.h>
-#else
-  #include <User_Setup_marauder_v8.h>
-#endif
-```
-
-### Headless node targets
-
-Five displayless builds from the same sketch - the boot portal
-(`http://wardrive.ui`) is their only frontend and the boot profile falls
-back to NODE (no SD slot on these boards):
-
-| Target | Define | FQBN |
-| --- | --- | --- |
-| `Node-ESP32` | `-DGENERIC_ESP32` | `esp32:esp32:esp32:FlashSize=4M,PartitionScheme=no_ota` |
-| `Node-C3` | `-DGENERIC_ESP32_C3` | `esp32:esp32:esp32c3:FlashSize=4M,PartitionScheme=no_ota` |
-| `Node-C6` | `-DMARAUDER_M5_NANO_C6` | `esp32:esp32:esp32c6:FlashSize=4M,PartitionScheme=no_ota` |
-| `Node-XIAO-S3` | `-DXIAO_ESP32_S3` | `esp32:esp32:esp32s3:FlashSize=8M,PartitionScheme=default_8MB,PSRAM=enabled` |
-| `Node-C5` | `-DMARAUDER_C5` | `esp32:esp32:esp32c5:FlashSize=8M,PartitionScheme=default_8MB,PSRAM=enabled` |
-
-```powershell
-.\tools\arduino-cli.exe compile `
-  --config-file arduino-cli.yaml `
-  --fqbn "esp32:esp32:esp32:FlashSize=4M,PartitionScheme=no_ota" `
-  --build-property "compiler.cpp.extra_flags=-DGENERIC_ESP32" `
-  --warnings none ./esp32_marauder --output-dir ./build_node_esp32
-```
-
-### LilyGO T-Display S3 (three builds: two panels + touch)
-
-Two keys, no SD. The key scheme follows the tester's spec: a short click is
-Next (GPIO14 / SELECT) and Prev (GPIO0 / BOOT), while a double click **or** a
-600 ms hold is Select (GPIO14) and Back (GPIO0). The short click waits300 ms
-so a double click can still be recognised - that delay is the price of the
-double-click gesture.
-
-```powershell
-# original 1.14" panel (ST7789135x240, SPI)
-.\tools\arduino-cli.exe compile --config-file arduino-cli.yaml `
-  --fqbn "esp32:esp32:esp32s3:FlashSize=8M,PartitionScheme=default_8MB,PSRAM=disabled" `
-  --build-property "compiler.cpp.extra_flags=-DMARAUDER_TDISPLAY_S3_114" `
-  --warnings none ./esp32_marauder --output-dir ./build_tdisplay_114
-
-# newer 1.9" panel (ST7789170x320, 8-bit parallel) - published as
-# Pure-Wardrive-T-Display-S3.bin
-# ...same command with -DMARAUDER_TDISPLAY_S3_190 / ./build_tdisplay_190
-
-# same panel with the capacitive layer (CST816S on I2C: SDA18, SCL17,
-# RST21, INT16) - BOTH macros are required: TFT_eSPI only knows the panel
-# revision, the TOUCH macro switches HAS_TOUCH and the I2C touch driver.
-# ...same command with
-#     "-DMARAUDER_TDISPLAY_S3_TOUCH -DMARAUDER_TDISPLAY_S3_190"
-#   / ./build_tdisplay_touch
-```
-
-Flash once and look at the panel: if it stays dark you have the other
-revision - build the other target.
-
-### Waveshare ESP32-C6-LCD-1.47 (one key)
-
-One key only (BOOT on GPIO9), no touch, onboard TF slot on the shared SPI
-bus (MISO5 / CS4). The single key sits in the SELECT slot: a short click
-is Next (the menu wraps, so Back is the first row), a double click or
-600 ms hold is Select - the same decoded gestures as the T-Display
-SELECT key. The backlight defaults to 50% (the Waveshare datasheet warns
-against full brightness) and the brightness screen wraps through the
-allowed levels instead of clamping.
-
-```powershell
-.\tools\arduino-cli.exe compile --config-file arduino-cli.yaml `
-  --fqbn "esp32:esp32:esp32c6:FlashSize=4M,PartitionScheme=no_ota" `
-  --build-property "compiler.cpp.extra_flags=-DMARAUDER_WAVESHARE_C6_LCD" `
-  --warnings none ./esp32_marauder --output-dir ./build_waveshare_c6
-```
-
-Flash with `esptool --chip esp32c6` (merged image:
-`Pure-Wardrive-Waveshare-C6-LCD.bin`). After flashing, check the panel:
-the dashboard must come up on the 172x320 ST7789 - if it stays dark,
-re-check the SPI pins against the Waveshare schematic.
+Building yourself needs Arduino-ESP32 core 3.3.4, the libraries in your own
+sketchbook and a TFT_eSPI setup per panel; the board defines in
+`esp32_marauder/configs.h` name every supported target.
 
 </details>
 
 <details>
-<summary><b>Repository</b> (two forges, sync check)</summary>
+<summary><b>Repository</b> (two forges)</summary>
 
 The project lives on two forges and both carry the same history:
 
@@ -555,26 +401,7 @@ The project lives on two forges and both carry the same history:
 - github.com/RocketDevil/PURE-WARDRIVER - second copy (the GitHub account is
   suspended for the moment, a support case is open)
 
-```powershell
-powershell -ExecutionPolicy Bypass -File .\tools\push-all.ps1
-powershell -ExecutionPolicy Bypass -File .\tools\push-all.ps1 -Tags
-```
-
-The script prints the status per forge and exits with an error when the two
-sides differ. Tokens are read from files by the askpass helper, so they never
-end up in `.git/config` or in a credential file:
-
-- `J:\PURE WARDRIVER\opencode-work\codeberg.token`
-- `J:\PURE WARDRIVER\opencode-work\github.token` (as soon as the account works again)
-
-To verify the failsafe, compare both sides:
-
-```powershell
-powershell -ExecutionPolicy Bypass -File .\tools\check-sync.ps1
-```
-
-It prints the commit and tag count per forge and lists commits missing on
-either side.
+The sync and push tooling is internal and not part of this repository.
 
 </details>
 

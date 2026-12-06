@@ -40,3 +40,10 @@ tools/LICENSE.txt
 
 # Test binaries: local only, never commit (project-status rule)
 firmware/Cluster-Test/
+
+# PURE WARDRIVER internal: dev tooling, tests and panel setups are not
+# published on Codeberg (user decision 2026-12-06) - they stay on disk.
+/test/
+/tools/
+/tft-setups/
+/sketchbooks/
