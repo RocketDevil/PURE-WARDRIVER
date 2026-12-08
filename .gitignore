@@ -45,7 +45,7 @@ firmware/Cluster-Test/
 # published on Codeberg (user decision 2026-12-06) - they stay on disk.
 # Built images ship as release assets, not in the history: every rebuild
 # would otherwise store another full copy of each binary (user decision
-# 2026-12-08, see the v-bins-2026-12-08 release).
+# 2026-12-08, see the all-fw-bin-files release).
 firmware/*.bin
 
 /test/
