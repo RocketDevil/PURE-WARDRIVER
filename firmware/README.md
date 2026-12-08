@@ -2,6 +2,10 @@
 
 ![visitors](https://visitor-badge.laobi.icu/badge?page_id=RocketDevil.PURE-WARDRIVER.firmware)
 
+The images are not stored in this repository. They ship as assets of the
+[firmware images release](https://codeberg.org/RocketDevil/PURE-WARDRIVER/releases/tag/v-bins-2026-12-08):
+one file per board, plus `Pure-Wardrive-all.zip` with all of them.
+
 Ready-to-flash images (e.g. with the
 [WEB FLASHER](https://thelastoutpostworkshop.github.io/ESPConnect/)):
 
