@@ -3,7 +3,7 @@
 ![visitors](https://visitor-badge.laobi.icu/badge?page_id=RocketDevil.PURE-WARDRIVER.firmware)
 
 The images are not stored in this repository. They ship as assets of the
-[firmware images release](../../releases/tag/all-fw-bin-files):
+[firmware images release](/RocketDevil/PURE-WARDRIVER/releases/tag/all-fw-bin-files):
 one file per board, plus `Pure-Wardrive-all.zip` with all of them.
 
 Ready-to-flash images (e.g. with the
